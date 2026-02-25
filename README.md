@@ -63,6 +63,88 @@ curl -s http://localhost:8000/triage \
   }' | jq
 ```
 
+
+## Setup in Antigravity
+
+If your lab/environment is called **Antigravity**, use this checklist to run the same stack there.
+
+### 1) Verify host requirements on Antigravity
+
+```bash
+uname -a
+docker --version
+docker compose version
+```
+
+If Docker is missing, install Docker Engine + Compose plugin on the Antigravity host before continuing.
+
+### 2) Clone project in Antigravity workspace
+
+```bash
+git clone <your_repo_url>
+cd Local-AI-SOC-USING-DataDog
+```
+
+### 3) Configure environment variables
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` and set:
+
+```bash
+DD_API_KEY=<your_datadog_api_key>
+DD_SITE=datadoghq.com
+OLLAMA_MODEL=llama3.1:8b
+```
+
+### 4) Start services
+
+```bash
+docker compose up -d --build
+```
+
+### 5) Download model inside Ollama container
+
+```bash
+docker exec -it ollama ollama pull ${OLLAMA_MODEL:-llama3.1:8b}
+```
+
+### 6) Validate service health
+
+```bash
+docker compose ps
+curl -s http://localhost:8000/health
+```
+
+Expected health response:
+
+```json
+{"status":"ok"}
+```
+
+### 7) Send a sample triage event
+
+```bash
+curl -s http://localhost:8000/triage \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "source":"suricata",
+    "title":"Multiple SSH brute force attempts",
+    "severity":"high",
+    "raw_log":"src=10.10.10.5 dst=192.168.1.20 msg=SSH auth failures > 20 in 2 min",
+    "tags":["auth", "bruteforce", "ssh"]
+  }' | jq
+```
+
+### Antigravity troubleshooting
+
+- `permission denied /var/run/docker.sock`: run as a user in the `docker` group or with elevated privileges.
+- `datadog-agent` not sending data: confirm `DD_API_KEY`/`DD_SITE` and check `docker logs datadog-agent`.
+- `ai-triage` returns 502: model may not be pulled yet; run the `ollama pull` command and retry.
+- Port conflicts on shared Antigravity hosts: remap ports in `docker-compose.yml` if `8000`, `8125`, `8126`, or `11434` are already in use.
+
 ## Files in this repo
 
 - `docker-compose.yml`: Datadog Agent + Ollama + AI triage API.
